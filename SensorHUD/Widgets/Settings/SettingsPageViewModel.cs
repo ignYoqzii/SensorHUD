@@ -16,7 +16,7 @@ namespace SensorHUD.Widgets.Settings;
 /// 1. New widget setting: add its model/default/validation, expose it through
 ///    the relevant section view model, then add one XAML control.
 /// 2. New metric or category: declare its metadata in the metric registry and
-///    publish readings; settings cards are generated here automatically.
+///    publish its readings; settings cards are generated automatically.
 /// 3. New independent source: implement a provider and register it in the
 ///    collector's TelemetrySampler.
 /// </summary>
@@ -100,9 +100,10 @@ public sealed class SettingsPageViewModel
                 categories.Add(new MetricCategoryViewModel(
                     category.Name,
                     category.Description,
-                    (List<MetricSettingsViewModel>)[.. globalDefinitions
+                    globalDefinitions
                         .Select(definition =>
-                            CreateMetric(definition, null))]));
+                            CreateMetric(definition, null))
+                        .ToList()));
             }
 
             IReadOnlyList<MetricDefinition> deviceDefinitions =

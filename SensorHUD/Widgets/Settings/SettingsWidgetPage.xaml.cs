@@ -40,7 +40,7 @@ public sealed partial class SettingsWidgetPage : Page
             snapshot: null);
         InitializeComponent();
         _uiDispatcher = Dispatcher;
-        SubscribeViewModel();
+        ViewModel.Changed += ViewModel_Changed;
         _collector.SnapshotReceived += Collector_SnapshotReceived;
         _collector.StatusChanged += Collector_StatusChanged;
         Unloaded += SettingsWidgetPage_Unloaded;
@@ -87,7 +87,7 @@ public sealed partial class SettingsWidgetPage : Page
         });
     }
 
-    private async void Collector_StatusChanged(CollectorConnectionStatus status)
+    private async void Collector_StatusChanged(CollectorConnectionStatus _)
     {
         await DispatchAsync(RefreshStatus);
     }
@@ -246,12 +246,9 @@ public sealed partial class SettingsWidgetPage : Page
         ViewModel.Changed -= ViewModel_Changed;
         ViewModel = new SettingsPageViewModel(settings, snapshot);
         _deviceSignature = CreateDeviceSignature(snapshot);
-        SubscribeViewModel();
+        ViewModel.Changed += ViewModel_Changed;
         Bindings.Update();
     }
-
-    private void SubscribeViewModel() =>
-        ViewModel.Changed += ViewModel_Changed;
 
     private void RefreshStatus() =>
         ViewModel.Status.Update(

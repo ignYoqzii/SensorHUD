@@ -188,7 +188,7 @@
                         FontSize="23"
                         FontWeight="SemiBold"
                         Text="Metrics" />
-                    <TextBlock Style="{StaticResource SectionDescriptionStyle}" Text="Open a category to customize its metrics. Available tokens: {value}, {unit}, {name}, and {device}." />
+                    <TextBlock Style="{StaticResource SectionDescriptionStyle}" Text="Open a category to customize its metrics. Numeric metrics support {value}, {unit}, {name}, and {device}; the clock uses a date/time pattern." />
                 </StackPanel>
                 <ItemsControl ItemsSource="{x:Bind ViewModel.MetricCategories, Mode=OneTime}">
                     <ItemsControl.ItemContainerTransitions>

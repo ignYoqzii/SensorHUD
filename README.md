@@ -146,9 +146,10 @@ Settings are saved automatically. You can:
 - Select the font family, weight, and size.
 - Align telemetry text horizontally and vertically.
 - Adjust background opacity.
-- Set a format, decimal places, and colors independently for every metric.
-  Literal text plus `{device}` / `{name}` use one color, while `{value}` and
-  `{unit}` share another. Color flyouts accept editable ARGB hex values.
+- Set a format and colors independently for every metric, plus decimal places
+  for numeric metrics. Literal text plus `{device}` / `{name}` use one color,
+  while `{value}`, `{unit}`, and the clock output use another. Color flyouts
+  accept editable ARGB hex values.
 - Configure each detected GPU independently.
 
 Select the metric-count button on a category to open its metric editors in a
@@ -160,7 +161,7 @@ defaults.
 
 ### Format a metric
 
-Every metric format can contain these tokens:
+Numeric metric formats can contain these tokens:
 
 | Token | Output |
 | --- | --- |
@@ -168,6 +169,21 @@ Every metric format can contain these tokens:
 | `{value}` | Numeric reading |
 | `{unit}` | Unit such as `%`, `GB`, or `ms` |
 | `{device}` | Detected device name, or the category name as a fallback |
+
+The Clock metric uses its Format field directly as a .NET custom date/time
+pattern:
+
+| Desired output | Metric format |
+| --- | --- |
+| `8:42 PM` | `h:mm tt` |
+| `8h42 PM` | `h'h'mm tt` |
+| `20h42` | `HH'h'mm` |
+| `20:42:12` | `HH:mm:ss` |
+| `08:42:12 PM 25/08/2026` | `hh:mm:ss tt dd/MM/yyyy` |
+
+Here, `h` selects a 12-hour clock, `HH` selects a two-digit 24-hour clock,
+`mm` and `ss` are minutes and seconds, `MM` is the month, and `tt` is the
+AM/PM designator. Text inside single quotes is displayed literally.
 
 For example:
 
@@ -181,8 +197,8 @@ can render as:
 NVIDIA GeForce RTX 4080 Temp: 64°C
 ```
 
-Each metric can use its default decimal count or zero, one, or two decimal
-places. The value is rendered slightly larger than its unit for quick
+Numeric metrics can use their default decimal count or zero, one, or two
+decimal places. Values are rendered slightly larger than units for quick
 scanning.
 
 ## Metrics
@@ -194,6 +210,7 @@ scanning.
 | **GPU** | Load, temperature, VRAM usage, VRAM used, and VRAM total for every detected adapter |
 | **Memory** | Physical-memory usage, memory used, and memory total |
 | **Network** | Upload and download throughput, Internet ping, and packet loss |
+| **Date & Time** | Local date and time in a customizable pattern |
 
 Every GPU is treated as an independent device. SensorHUD creates a separate
 settings card and saved preferences for each adapter detected by

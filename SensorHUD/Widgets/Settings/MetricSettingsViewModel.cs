@@ -4,6 +4,7 @@ using System.Linq;
 using SensorHUD.Core.Metrics;
 using SensorHUD.Core.Settings;
 using SensorHUD.Presentation;
+using Windows.UI.Xaml;
 
 namespace SensorHUD.Widgets.Settings;
 
@@ -16,7 +17,7 @@ public sealed class MetricSettingsViewModel : EditableSettingsViewModel
     private bool _isVisible;
     private string _format;
     private DecimalOption _selectedDecimals;
-    private readonly MetricColorSettingViewModel _textColor;
+    private readonly MetricColorSettingViewModel? _textColor;
     private readonly MetricColorSettingViewModel _valueUnitColor;
 
     internal MetricSettingsViewModel(
@@ -27,39 +28,55 @@ public sealed class MetricSettingsViewModel : EditableSettingsViewModel
         _definition = definition;
         Key = key;
         Name = definition.Name;
-        UnitDescription = $"Unit: {definition.Unit}";
+        bool isTimestamp = definition.ValueKind ==
+            MetricValueKind.UnixTimeMilliseconds;
+        FormatDescription = isTimestamp
+            ? "Date/time pattern. Example: HH:mm:ss dd/MM/yyyy"
+            : $"Unit: {definition.Unit}";
+        DecimalsVisibility = isTimestamp
+            ? Visibility.Collapsed
+            : Visibility.Visible;
         _isVisible =
             overrides?.IsVisible ?? definition.IsVisibleByDefault;
         _format = string.IsNullOrWhiteSpace(overrides?.Format)
             ? definition.Format
             : overrides.Format;
-        _textColor = CreateColorSetting(
-            "Text color",
-            "Literal text, {device}, and {name}",
-            "Choose metric text color",
-            overrides?.TextColor,
-            definition.TextColor);
+        _textColor = isTimestamp
+            ? null
+            : CreateColorSetting(
+                "Text color",
+                "Literal text, {device}, and {name}",
+                "Choose metric text color",
+                overrides?.TextColor,
+                definition.TextColor);
         _valueUnitColor = CreateColorSetting(
-            "Value and unit color",
-            "{value} and {unit}",
-            "Choose metric value and unit color",
+            isTimestamp ? "Date and time color" : "Value and unit color",
+            isTimestamp ? "Formatted timestamp" : "{value} and {unit}",
+            isTimestamp
+                ? "Choose date and time color"
+                : "Choose metric value and unit color",
             overrides?.ValueUnitColor,
             definition.ValueUnitColor);
-        ColorSettings = [_textColor, _valueUnitColor];
+        ColorSettings = _textColor is null
+            ? new[] { _valueUnitColor }
+            : new[] { _textColor, _valueUnitColor };
 
         List<DecimalOption> options =
         [
             new($"Default ({definition.Decimals})", null),
         ];
-        for (int decimals = MetricDisplayConstraints.MinimumDecimals;
-             decimals <= MetricDisplayConstraints.MaximumDecimals;
-             decimals++)
+        if (!isTimestamp)
         {
-            options.Add(new DecimalOption(
-                decimals == 1
-                    ? "1 decimal"
-                    : $"{decimals} decimals",
-                decimals));
+            for (int decimals = MetricDisplayConstraints.MinimumDecimals;
+                 decimals <= MetricDisplayConstraints.MaximumDecimals;
+                 decimals++)
+            {
+                options.Add(new DecimalOption(
+                    decimals == 1
+                        ? "1 decimal"
+                        : $"{decimals} decimals",
+                    decimals));
+            }
         }
 
         DecimalOptions = options;
@@ -71,11 +88,13 @@ public sealed class MetricSettingsViewModel : EditableSettingsViewModel
 
     public string Name { get; }
 
-    public string UnitDescription { get; }
+    public string FormatDescription { get; }
+
+    public Visibility DecimalsVisibility { get; }
 
     public IReadOnlyList<DecimalOption> DecimalOptions { get; }
 
-    public MetricColorSettingViewModel[] ColorSettings { get; }
+    public IReadOnlyList<MetricColorSettingViewModel> ColorSettings { get; }
 
     public bool IsVisible
     {
@@ -112,12 +131,15 @@ public sealed class MetricSettingsViewModel : EditableSettingsViewModel
             StringComparison.Ordinal)
                 ? null
                 : Format,
-        Decimals = SelectedDecimals.Value == _definition.Decimals
+        Decimals = _definition.ValueKind != MetricValueKind.Number ||
+            SelectedDecimals.Value == _definition.Decimals
+                ? null
+                : SelectedDecimals.Value,
+        TextColor = _textColor is null
             ? null
-            : SelectedDecimals.Value,
-        TextColor = GetColorOverride(
-            _textColor.ColorText,
-            _definition.TextColor),
+            : GetColorOverride(
+                _textColor.ColorText,
+                _definition.TextColor),
         ValueUnitColor = GetColorOverride(
             _valueUnitColor.ColorText,
             _definition.ValueUnitColor),

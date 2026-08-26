@@ -169,14 +169,15 @@
                                             OnContent="On" />
                                         <TextBox Header="Format" Text="{x:Bind Format, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
                                             <TextBox.Description>
-                                                <TextBlock Margin="0,4,0,0" Text="{x:Bind UnitDescription}" />
+                                                <TextBlock Margin="0,4,0,0" Text="{x:Bind FormatDescription}" />
                                             </TextBox.Description>
                                         </TextBox>
                                         <ComboBox
                                             HorizontalAlignment="Stretch"
                                             Header="Decimals"
                                             ItemsSource="{x:Bind DecimalOptions}"
-                                            SelectedItem="{x:Bind SelectedDecimals, Mode=TwoWay}">
+                                            SelectedItem="{x:Bind SelectedDecimals, Mode=TwoWay}"
+                                            Visibility="{x:Bind DecimalsVisibility, Mode=OneTime}">
                                             <ComboBox.ItemTemplate>
                                                 <DataTemplate x:DataType="viewModels:DecimalOption">
                                                     <TextBlock Text="{x:Bind Label}" />

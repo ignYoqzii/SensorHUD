@@ -87,7 +87,7 @@ public sealed partial class TelemetryWidgetPage : Page
         });
     }
 
-    private async void Collector_StatusChanged(CollectorConnectionStatus status)
+    private async void Collector_StatusChanged(CollectorConnectionStatus _)
     {
         await DispatchAsync(Render);
     }

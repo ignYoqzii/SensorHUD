@@ -17,7 +17,7 @@ internal sealed class MetricSampleSink : IMetricSampleSink
     private readonly List<MetricInstance> _instanceBuffer = [];
     private readonly List<MetricReading> _readingBuffer = [];
 
-    public MetricSampleSink(
+    internal MetricSampleSink(
         IReadOnlyList<ProvidedMetricDefinition> metrics)
     {
         ArgumentNullException.ThrowIfNull(metrics);
@@ -81,12 +81,10 @@ internal sealed class MetricSampleSink : IMetricSampleSink
             return;
         }
 
-        _instanceBuffer.Add(new MetricInstance
-        {
-            MetricId = metricId,
-            DeviceId = normalizedId,
-            DeviceName = NormalizeOptional(deviceName),
-        });
+        AddDeviceInstance(
+            metricId,
+            normalizedId,
+            NormalizeOptional(deviceName));
     }
 
     public void PublishDevice(
@@ -95,9 +93,15 @@ internal sealed class MetricSampleSink : IMetricSampleSink
         string? deviceName,
         double value)
     {
+        ValidateMetric(metricId, MetricScope.PerDevice);
         ValidateValue(metricId, value);
-        DeclareDevice(metricId, deviceId, deviceName);
         string normalizedId = NormalizeDeviceId(metricId, deviceId);
+        string? normalizedName = NormalizeOptional(deviceName);
+        if (_instances.Add((metricId, normalizedId)))
+        {
+            AddDeviceInstance(metricId, normalizedId, normalizedName);
+        }
+
         if (!_readings.Add((metricId, normalizedId)))
         {
             throw new InvalidOperationException(
@@ -109,12 +113,12 @@ internal sealed class MetricSampleSink : IMetricSampleSink
         {
             MetricId = metricId,
             DeviceId = normalizedId,
-            DeviceName = NormalizeOptional(deviceName),
+            DeviceName = normalizedName,
             Value = value,
         });
     }
 
-    public void CommitTo(
+    internal void CommitTo(
         ICollection<MetricInstance> instances,
         ICollection<MetricReading> readings)
     {
@@ -127,6 +131,27 @@ internal sealed class MetricSampleSink : IMetricSampleSink
         {
             readings.Add(reading);
         }
+    }
+
+    internal void Reset()
+    {
+        _instances.Clear();
+        _readings.Clear();
+        _instanceBuffer.Clear();
+        _readingBuffer.Clear();
+    }
+
+    private void AddDeviceInstance(
+        string metricId,
+        string deviceId,
+        string? deviceName)
+    {
+        _instanceBuffer.Add(new MetricInstance
+        {
+            MetricId = metricId,
+            DeviceId = deviceId,
+            DeviceName = deviceName,
+        });
     }
 
     private void ValidateMetric(string metricId, MetricScope expectedScope)

@@ -1,5 +1,5 @@
 using System;
-using System.Linq;
+using System.Globalization;
 using SensorHUD.Core.Telemetry;
 using SensorHUD.Infrastructure;
 
@@ -81,7 +81,7 @@ public sealed class CollectorStatusViewModel : ObservableObject
 
         LastSnapshot = snapshot.CapturedAtUtc
             .ToLocalTime()
-            .ToString("T");
+            .ToString("T", CultureInfo.CurrentCulture);
         Administrator = snapshot.Health.IsAdministrator ? "Yes" : "No";
         PawnIo = FormatPawnIo(snapshot.Health);
         FrameCapture = snapshot.Health.IsFrameCaptureActive
@@ -111,14 +111,18 @@ public sealed class CollectorStatusViewModel : ObservableObject
             return connectionError;
         }
 
-        string[] errors =
-        [
-            .. new[] { health?.PawnIoError, health?.FrameCaptureError }
-                .Where(error => !string.IsNullOrWhiteSpace(error))
-                .Select(error => error!),
-        ];
-        return errors.Length == 0
-            ? null
-            : string.Join(Environment.NewLine, errors);
+        string? pawnIoError = NormalizeError(health?.PawnIoError);
+        string? frameCaptureError = NormalizeError(
+            health?.FrameCaptureError);
+        return (pawnIoError, frameCaptureError) switch
+        {
+            (null, null) => null,
+            (not null, null) => pawnIoError,
+            (null, not null) => frameCaptureError,
+            _ => pawnIoError + Environment.NewLine + frameCaptureError,
+        };
     }
+
+    private static string? NormalizeError(string? error) =>
+        string.IsNullOrWhiteSpace(error) ? null : error;
 }

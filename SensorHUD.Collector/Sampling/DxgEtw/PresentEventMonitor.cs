@@ -10,7 +10,7 @@ namespace SensorHUD.Collector.Sampling.DxgEtw;
 /// process-name cache, and frame-capture status. The provider is filtered to
 /// presentation events at the ETW source to minimize graphics-workload cost.
 /// </summary>
-internal sealed class PresentEventMonitor : IFrameCaptureSource, IDisposable
+internal sealed class PresentEventMonitor : IDisposable
 {
     private static readonly double RetentionWindowSeconds =
         FrameCaptureDefaults.RetentionWindow.TotalSeconds;

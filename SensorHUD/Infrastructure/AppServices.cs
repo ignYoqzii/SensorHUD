@@ -6,7 +6,7 @@ using SensorHUD.Core.Updates;
 namespace SensorHUD.Infrastructure;
 
 /// <summary>
-/// Owns the two process-wide services shared by Game Bar widget definitions.
+/// Owns the process-wide services shared by Game Bar widget definitions.
 /// This small composition point avoids a dependency-injection framework.
 /// </summary>
 internal static class AppServices

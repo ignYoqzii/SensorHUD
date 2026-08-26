@@ -12,10 +12,8 @@ internal static class FrontendConstants
     public const string TelemetryWidgetId = "SensorHUDWidget";
     public const string SettingsWidgetId = "SensorHUDSettings";
 
-    public const double SettingsMinimumWidth = 480;
-    public const double SettingsMinimumHeight = 400;
     public const double PercentageScale = 100;
 
     public static readonly Size SettingsMinimumSize =
-        new(SettingsMinimumWidth, SettingsMinimumHeight);
+        new(480, 400);
 }

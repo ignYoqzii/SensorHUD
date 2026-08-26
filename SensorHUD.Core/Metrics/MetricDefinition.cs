@@ -11,6 +11,7 @@ public enum MetricCategory
     Gpu,
     Memory,
     Network,
+    DateTime,
 }
 
 /// <summary>
@@ -21,6 +22,22 @@ public enum MetricScope
 {
     Global,
     PerDevice,
+}
+
+/// <summary>
+/// Determines how a raw numeric reading is formatted for display.
+/// </summary>
+public enum MetricValueKind
+{
+    /// <summary>
+    /// A regular numeric measurement.
+    /// </summary>
+    Number,
+
+    /// <summary>
+    /// Milliseconds since the Unix epoch, displayed in local time.
+    /// </summary>
+    UnixTimeMilliseconds,
 }
 
 /// <summary>
@@ -76,7 +93,7 @@ public sealed record MetricDefinition
     public required string Unit { get; init; }
 
     /// <summary>
-    /// Gets the default format using SensorHUD's documented format tokens.
+    /// Gets the default token format or date/time pattern.
     /// </summary>
     public required string Format { get; init; }
 
@@ -91,7 +108,7 @@ public sealed record MetricDefinition
     public required string TextColor { get; init; }
 
     /// <summary>
-    /// Gets the default color of the formatted metric value and unit.
+    /// Gets the default color of formatted values and units.
     /// </summary>
     public required string ValueUnitColor { get; init; }
 
@@ -109,4 +126,9 @@ public sealed record MetricDefinition
     /// Gets how readings and user overrides are scoped.
     /// </summary>
     public MetricScope Scope { get; init; }
+
+    /// <summary>
+    /// Gets how the raw numeric reading is interpreted for display.
+    /// </summary>
+    public MetricValueKind ValueKind { get; init; }
 }

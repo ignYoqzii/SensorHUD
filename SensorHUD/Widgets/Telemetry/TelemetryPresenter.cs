@@ -105,8 +105,7 @@ internal static class TelemetryPresenter
                 key = definition.Id;
             }
 
-            // The latest malformed duplicate wins without affecting any
-            // other presentation slot.
+            // The latest duplicate wins without affecting other slots.
             result[key] = reading;
         }
 
@@ -139,7 +138,7 @@ internal static class TelemetryPresenter
     }
 
     private static void AddSlot(
-        ICollection<PresentedMetric> target,
+        List<PresentedMetric> target,
         WidgetSettings settings,
         string key,
         MetricDefinition definition,
@@ -158,7 +157,6 @@ internal static class TelemetryPresenter
             key,
             definition,
             deviceName,
-            value,
             overrides,
             MetricFormatter.Format(
                 definition,
@@ -212,7 +210,6 @@ internal readonly record struct PresentedMetric(
     string Key,
     MetricDefinition Definition,
     string? DeviceName,
-    double? Value,
     MetricOverrides? Overrides,
     IReadOnlyList<MetricTextPart> Parts);
 

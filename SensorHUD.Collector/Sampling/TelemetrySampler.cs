@@ -2,6 +2,7 @@ using SensorHUD.Collector.Bootstrap;
 using SensorHUD.Collector.Sampling.DxgEtw;
 using SensorHUD.Collector.Sampling.Icmp;
 using SensorHUD.Collector.Sampling.LibreHardwareMonitor;
+using SensorHUD.Collector.Sampling.SystemClock;
 using SensorHUD.Collector.Sampling.WindowsMemory;
 using SensorHUD.Core.Telemetry;
 
@@ -15,13 +16,13 @@ namespace SensorHUD.Collector.Sampling;
 internal sealed class TelemetrySampler : IDisposable
 {
     private readonly PawnIoDependency.PawnIoResult _pawnIo;
-    private readonly IMetricProvider[] _providers;
+    private readonly RegisteredProvider[] _providers;
     private readonly DxgEtwMetricProvider? _frameCapture;
     private readonly string? _frameCaptureStartupError;
 
     private TelemetrySampler(
         PawnIoDependency.PawnIoResult pawnIo,
-        IMetricProvider[] providers,
+        RegisteredProvider[] providers,
         DxgEtwMetricProvider? frameCapture,
         string? frameCaptureStartupError)
     {
@@ -38,10 +39,10 @@ internal sealed class TelemetrySampler : IDisposable
     public static TelemetrySampler CreateDefault(
         PawnIoDependency.PawnIoResult pawnIo)
     {
-        List<IMetricProvider> providers = [];
+        List<RegisteredProvider> providers = [];
         HashSet<string> claimedMetrics = new(StringComparer.Ordinal);
 
-        DxgEtwMetricProvider? frames = TryRegister(
+        RegisteredProvider? frameProvider = TryRegister(
             providers,
             claimedMetrics,
             static () => new DxgEtwMetricProvider(),
@@ -61,6 +62,14 @@ internal sealed class TelemetrySampler : IDisposable
             claimedMetrics,
             static () => new IcmpMetricProvider(),
             out _);
+        _ = TryRegister(
+            providers,
+            claimedMetrics,
+            static () => new SystemClockMetricProvider(),
+            out _);
+
+        DxgEtwMetricProvider? frames =
+            frameProvider?.Source as DxgEtwMetricProvider;
 
         return new TelemetrySampler(
             pawnIo,
@@ -74,18 +83,21 @@ internal sealed class TelemetrySampler : IDisposable
         List<MetricInstance> instances = new(16);
         List<MetricReading> readings = new(32);
 
-        foreach (IMetricProvider provider in _providers)
+        foreach (RegisteredProvider provider in _providers)
         {
             try
             {
-                MetricSampleSink sink = new(provider.Metrics);
-                provider.Sample(sink);
-                sink.CommitTo(instances, readings);
+                provider.Source.Sample(provider.Sink);
+                provider.Sink.CommitTo(instances, readings);
             }
             catch
             {
                 // The failing source batch is discarded. Other registered
                 // providers continue and no provider detail crosses the pipe.
+            }
+            finally
+            {
+                provider.Sink.Reset();
             }
         }
 
@@ -111,9 +123,9 @@ internal sealed class TelemetrySampler : IDisposable
 
     public void Dispose()
     {
-        foreach (IMetricProvider provider in _providers)
+        foreach (RegisteredProvider provider in _providers)
         {
-            if (provider is IDisposable disposable)
+            if (provider.Source is IDisposable disposable)
             {
                 try
                 {
@@ -128,20 +140,21 @@ internal sealed class TelemetrySampler : IDisposable
         }
     }
 
-    private static TProvider? TryRegister<TProvider>(
-        ICollection<IMetricProvider> providers,
-        ISet<string> claimedMetrics,
-        Func<TProvider> factory,
+    private static RegisteredProvider? TryRegister(
+        ICollection<RegisteredProvider> providers,
+        HashSet<string> claimedMetrics,
+        Func<IMetricProvider> factory,
         out string? error)
-        where TProvider : class, IMetricProvider
     {
-        TProvider? provider = null;
+        IMetricProvider? provider = null;
         try
         {
             provider = factory();
-            _ = new MetricSampleSink(provider.Metrics);
+            IReadOnlyList<ProvidedMetricDefinition> metrics =
+                provider.Metrics;
+            MetricSampleSink sink = new(metrics);
             HashSet<string> newClaims = new(StringComparer.Ordinal);
-            foreach (ProvidedMetricDefinition metric in provider.Metrics)
+            foreach (ProvidedMetricDefinition metric in metrics)
             {
                 if (!newClaims.Add(metric.MetricId) ||
                     claimedMetrics.Contains(metric.MetricId))
@@ -156,9 +169,10 @@ internal sealed class TelemetrySampler : IDisposable
                 claimedMetrics.Add(metricId);
             }
 
-            providers.Add(provider);
+            RegisteredProvider registration = new(provider, sink);
+            providers.Add(registration);
             error = null;
-            return provider;
+            return registration;
         }
         catch (Exception exception)
         {
@@ -177,4 +191,8 @@ internal sealed class TelemetrySampler : IDisposable
             return null;
         }
     }
+
+    private sealed record RegisteredProvider(
+        IMetricProvider Source,
+        MetricSampleSink Sink);
 }

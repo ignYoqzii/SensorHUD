@@ -75,6 +75,7 @@ The built-in sources demonstrate these relationships:
 | Windows system-memory API | Memory | Direct provider mapping |
 | DXG presentation ETW | Frame Rate | Direct provider mapping over a bounded capture window |
 | ICMP probe loop | Network | Direct provider mapping over a bounded probe window |
+| System clock | Date & Time | Direct Unix-timestamp publication |
 
 > [!IMPORTANT]
 > Categories are never provider registrations. Do not create one provider per
@@ -186,10 +187,10 @@ Use the method that matches the registry scope:
 | `DeclareDevice` | Declare a stable per-device slot independently of value availability |
 | `PublishDevice` | Declare the device if needed and publish its current value |
 
-The collector creates a fresh buffered sink for each provider sample. Output
-is committed only after the provider completes successfully. An unexpected
-provider exception therefore discards that provider's batch without
-suppressing other providers.
+The collector owns one reusable buffered sink per provider and clears it after
+every sample. Output is committed only after the provider completes
+successfully. An unexpected provider exception therefore discards that
+provider's batch without suppressing other providers.
 
 ### LibreHardwareMonitor mapper
 
@@ -236,10 +237,11 @@ focused partial files:
 | `MetricRegistry.Memory.cs` | Physical-memory metrics |
 | `MetricRegistry.NetworkAdapter.cs` | NIC throughput |
 | `MetricRegistry.InternetPath.cs` | Ping and packet loss |
+| `MetricRegistry.DateTime.cs` | Local date and time |
 
 The root registry flattens those definitions into immutable indexes. It
-validates duplicate IDs, duplicate sort orders, category references, decimal
-ranges, and default colors during initialization.
+validates duplicate IDs, duplicate sort orders, category references, value
+kinds, formats, decimal ranges, and default colors during initialization.
 
 ### Category metadata
 
@@ -262,28 +264,38 @@ Every metric has one `MetricDefinition`:
 | `Category` | Yes | UI category containing the metric |
 | `Name` | Yes | Settings label and `{name}` token |
 | `Unit` | Yes | `{unit}` token; use `string.Empty` for no unit |
-| `Format` | Yes | Default overlay format |
-| `Decimals` | Yes | Default number of decimal places |
+| `Format` | Yes | Numeric token template or date/time pattern |
+| `Decimals` | Yes | Default decimal places for numeric metrics |
 | `TextColor` | Yes | ARGB color for literal text, `{device}`, and `{name}` |
-| `ValueUnitColor` | Yes | ARGB color for `{value}` and `{unit}` |
+| `ValueUnitColor` | Yes | ARGB color for `{value}`, `{unit}`, or a formatted timestamp |
 | `SortOrder` | Yes | Relative position inside the category |
 | `IsVisibleByDefault` | No | Initial visibility; defaults to `true` |
 | `Scope` | No | `Global` or `PerDevice`; defaults to `Global` |
+| `ValueKind` | No | `Number` or `UnixTimeMilliseconds`; defaults to `Number` |
 
 Metric IDs are durable. Once a build is distributed, do not rename an ID or
 reuse it for different data.
 
-### Format tokens
+### Formatting
+
+Numeric metrics use a token template:
 
 | Token | Output |
 | --- | --- |
 | `{name}` | Metric `Name` |
-| `{value}` | Current value using the effective decimal count, or `N/A` |
+| `{value}` | Current numeric value using the effective decimal count, or `N/A` |
 | `{unit}` | Metric `Unit` |
 | `{device}` | Device label, or the category name when no label is available |
 
+Timestamp metrics use `Format` directly as a .NET custom date/time pattern.
+For example, `h:mm tt` produces `8:42 PM`, while `HH:mm:ss` produces
+`20:42:12`. Use uppercase `MM` for a month and lowercase `mm` for minutes.
+Invalid user patterns safely fall back to the registry default.
+
 Formatting is presentation-only. Providers publish raw numeric values in the
-unit documented by the registry definition.
+unit documented by the registry definition. A timestamp provider publishes
+Unix milliseconds; the widget converts that instant to local time before
+applying the selected pattern.
 
 ## Add a metric to an existing LHM mapper
 
@@ -839,7 +851,7 @@ setting.
    model.
 5. Add one compiled `x:Bind` control to `SettingsWidgetPage.xaml`.
 6. Apply the setting in the telemetry page or renderer.
-7. Add normalization and serialization tests.
+7. Verify normalization and serialization behavior.
 
 Use shared styles from `Themes/SettingsStyles.xaml`. Keep XAML-specific types
 in the frontend and keep file I/O out of view models.
@@ -864,156 +876,13 @@ Use these rules during implementation and review:
 - Do not add category-specific settings or rendering code for an ordinary
   metric.
 
-## Write extension tests
-
-SensorHUD has two complementary test projects:
-
-| Project | What it validates |
-| --- | --- |
-| [`SensorHUD.Core.Tests`](../SensorHUD.Core.Tests) | Registry structure, identities, scopes, formatting, telemetry contracts, JSON, and settings normalization |
-| [`SensorHUD.Collector.Tests`](../SensorHUD.Collector.Tests) | Production sample-sink validation and source mapping against synthetic hardware states |
-
-The collector tests reference the real collector implementation. They do not
-duplicate mapper logic. [`MetricSampleTestHarness`](../SensorHUD.Collector.Tests/MetricSampleTestHarness.cs)
-runs a real provider or LHM mapper through the production
-`MetricSampleSink`, then returns its committed instances and readings for
-assertions.
-
-### What to test for each change
-
-| Change | Required focused coverage |
-| --- | --- |
-| Registry-only metadata | ID, category, scope, sort order, defaults, and formatting |
-| Global mapper/provider metric | Available source value publishes the correct metric, value, unit conversion, and label |
-| Optional sensor | Missing or null sensor produces no reading and no exception |
-| Per-device metric | Every detected device is declared, missing values retain declarations, and readings use the correct device ID |
-| Aggregate metric | Multiple source devices combine correctly; a missing direction/component is not substituted with unrelated data |
-| New LHM mapper | Outputs are registry-compatible and unique; empty, partial, and multi-device snapshots are safe |
-| New provider | Declared outputs match the registry; expected absence is empty output; unexpected failure remains provider-local |
-| Widget setting | Normalization, JSON round-trip, default elision, and invalid-input behavior |
-
-Tests should cover both **presence** and **absence**. A happy-path assertion
-alone will not catch a sensor lookup that accidentally substitutes a
-different sensor of the same type.
-
-### Test an LHM mapper with synthetic sensors
-
-The harness creates plain snapshot records, so mapper tests are deterministic
-and do not open LibreHardwareMonitor:
-
-```csharp
-[Fact]
-public void CpuMapperPublishesPackagePowerWhenAvailable()
-{
-    CpuSensorMapper mapper = new();
-    LibreHardwareDeviceSnapshot cpu = MetricSampleTestHarness.Device(
-        "cpu-0",
-        "Validation CPU",
-        MetricSampleTestHarness.Sensor(
-            SensorType.Power,
-            "CPU Package",
-            65));
-
-    MetricSampleResult result = MetricSampleTestHarness.Map(
-        mapper,
-        MetricSampleTestHarness.Snapshot(cpu: cpu));
-
-    MetricReading reading = Assert.Single(
-        result.Readings,
-        reading => reading.MetricId == MetricRegistry.CpuPower);
-    Assert.Equal(65, reading.Value);
-}
-```
-
-Add the matching absence test:
-
-```csharp
-[Fact]
-public void CpuMapperOmitsPackagePowerWhenSensorIsMissing()
-{
-    CpuSensorMapper mapper = new();
-    LibreHardwareDeviceSnapshot cpu = MetricSampleTestHarness.Device(
-        "cpu-0",
-        "Validation CPU");
-
-    MetricSampleResult result = MetricSampleTestHarness.Map(
-        mapper,
-        MetricSampleTestHarness.Snapshot(cpu: cpu));
-
-    Assert.DoesNotContain(
-        result.Readings,
-        reading => reading.MetricId == MetricRegistry.CpuPower);
-}
-```
-
-For a per-device mapper, create at least two devices with different sensor
-shapes. Assert declarations separately from readings:
-
-```csharp
-Assert.Contains(
-    result.Instances,
-    instance =>
-        instance.MetricId == MetricRegistry.GpuFanSpeed &&
-        instance.DeviceId == "gpu-integrated");
-
-Assert.DoesNotContain(
-    result.Readings,
-    reading =>
-        reading.MetricId == MetricRegistry.GpuFanSpeed &&
-        reading.DeviceId == "gpu-integrated");
-```
-
-This proves the device remains configurable even when that adapter does not
-expose the new sensor.
-
-### Test a provider
-
-For a deterministic provider, run it through the same production sink:
-
-```csharp
-MetricSampleResult result =
-    MetricSampleTestHarness.Sample(provider);
-```
-
-If the real source uses network, ETW, operating-system, or hardware APIs,
-separate acquisition from pure calculation/mapping. Test the deterministic
-part with controlled source state; do not make unit tests depend on Internet
-access, elevation, a particular GPU, or timing.
-
-The sink contract itself is covered by
-[`MetricSampleSinkTests`](../SensorHUD.Collector.Tests/MetricSampleSinkTests.cs).
-Mapper examples—including absent CPU sensors, two GPU shapes, VRAM
-derivation, and partial NIC directions—live in
-[`LibreHardwareMonitorSensorMapperTests`](../SensorHUD.Collector.Tests/LibreHardwareMonitorSensorMapperTests.cs).
-Copy the closest test and adapt it for the new output.
-
-### Keep registry expectations intentional
-
-The Core suite validates unique IDs, category/scope indexes, settings keys,
-and the expected total registry shape. When adding a metric or category,
-update the corresponding expected list or count deliberately. A failing
-registry-shape assertion is a prompt to confirm the new definition is indexed
-and ordered as intended.
-
 ## Validate the change
 
 Run validation from the repository root.
 
 ### Automated checks
 
-1. Run both test projects:
-
-   ```powershell
-   dotnet test SensorHUD.Core.Tests\SensorHUD.Core.Tests.csproj `
-       -c Debug `
-       -p:Platform=x64
-
-   dotnet test SensorHUD.Collector.Tests\SensorHUD.Collector.Tests.csproj `
-       -c Debug `
-       -p:Platform=x64
-   ```
-
-2. In a Visual Studio Developer PowerShell, build the complete solution in
+1. In a Visual Studio Developer PowerShell, build the complete solution in
    both configurations:
 
    ```powershell
@@ -1024,7 +893,7 @@ Run validation from the repository root.
    The full solution build is required so the UWP XAML compiler, collector,
    packaging inputs, and shared contracts are all validated.
 
-3. Check patch hygiene:
+2. Check patch hygiene:
 
    ```powershell
    git diff --check
@@ -1041,7 +910,7 @@ For every telemetry change:
 
 For every per-device change:
 
-- Test at least two synthetic or physical devices.
+- Check at least two physical devices when available.
 - Confirm every device gets a distinct, stable key.
 - Confirm no slot exists before its first declaration.
 - Confirm declaration without a reading creates a stable `N/A` slot.

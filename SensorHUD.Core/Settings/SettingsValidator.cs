@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using SensorHUD.Core.Metrics;
 
 namespace SensorHUD.Core.Settings;
@@ -50,15 +51,17 @@ public static class SettingsValidator
                     visible != definition.IsVisibleByDefault
                         ? visible
                         : null,
-                Format = NormalizeFormat(
-                    overrides.Format,
-                    definition.Format),
-                Decimals = NormalizeDecimals(
-                    overrides.Decimals,
-                    definition.Decimals),
-                TextColor = NormalizeColorOverride(
-                    overrides.TextColor,
-                    definition.TextColor),
+                Format = NormalizeFormat(overrides.Format, definition),
+                Decimals = definition.ValueKind == MetricValueKind.Number
+                    ? NormalizeDecimals(
+                        overrides.Decimals,
+                        definition.Decimals)
+                    : null,
+                TextColor = definition.ValueKind == MetricValueKind.Number
+                    ? NormalizeColorOverride(
+                        overrides.TextColor,
+                        definition.TextColor)
+                    : null,
                 ValueUnitColor = NormalizeColorOverride(
                     overrides.ValueUnitColor,
                     definition.ValueUnitColor),
@@ -126,17 +129,41 @@ public static class SettingsValidator
         value[0] == '#' &&
         uint.TryParse(
             value.AsSpan(1),
-            System.Globalization.NumberStyles.HexNumber,
+            NumberStyles.HexNumber,
             provider: null,
             out _);
 
     private static string? NormalizeFormat(
         string? value,
-        string fallback) =>
-        string.IsNullOrWhiteSpace(value) ||
-        string.Equals(value, fallback, StringComparison.Ordinal)
-            ? null
-            : value;
+        MetricDefinition definition)
+    {
+        if (string.IsNullOrWhiteSpace(value) ||
+            string.Equals(
+                value,
+                definition.Format,
+                StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        if (definition.ValueKind !=
+            MetricValueKind.UnixTimeMilliseconds)
+        {
+            return value;
+        }
+
+        try
+        {
+            _ = DateTimeOffset.UnixEpoch.ToString(
+                value,
+                CultureInfo.InvariantCulture);
+            return value;
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
 
     private static int? NormalizeDecimals(
         int? value,

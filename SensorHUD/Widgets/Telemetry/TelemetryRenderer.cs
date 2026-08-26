@@ -13,8 +13,8 @@ using Windows.UI.Xaml.Media;
 namespace SensorHUD.Widgets.Telemetry;
 
 /// <summary>
-/// Owns metric controls, typed runs, separators, tooltips, and structure
-/// caching. Ordinary samples update existing run text in place.
+/// Owns metric controls, typed runs, separators, and structure caching.
+/// Ordinary samples update existing run text in place.
 /// </summary>
 internal sealed class TelemetryRenderer(
     ItemsControl verticalItems,
@@ -108,10 +108,7 @@ internal sealed class TelemetryRenderer(
     {
         foreach (PresentedMetric metric in model.Metrics)
         {
-            TextBlock text = new()
-            {
-                TextWrapping = TextWrapping.Wrap,
-            };
+            TextBlock text = new();
             ApplyTextStyle(text, settings.Appearance, fontFamily);
 
             Border item = new()
@@ -146,21 +143,15 @@ internal sealed class TelemetryRenderer(
             runs.Add(run);
         }
 
-        return new RenderNode(target, runs);
+        return new RenderNode(runs);
     }
 
     private void UpdateValues(TelemetryDisplayModel model)
     {
         foreach (PresentedMetric metric in model.Metrics)
         {
-            if (!_nodes.TryGetValue(metric.Key, out RenderNode? node))
-            {
-                continue;
-            }
-
-            for (int index = 0;
-                 index < node.Runs.Count && index < metric.Parts.Count;
-                 index++)
+            RenderNode node = _nodes[metric.Key];
+            for (int index = 0; index < metric.Parts.Count; index++)
             {
                 node.Runs[index].Text = metric.Parts[index].Text;
             }
@@ -266,7 +257,5 @@ internal sealed class TelemetryRenderer(
         return false;
     }
 
-    private sealed record RenderNode(
-        TextBlock Target,
-        IReadOnlyList<Run> Runs);
+    private sealed record RenderNode(IReadOnlyList<Run> Runs);
 }

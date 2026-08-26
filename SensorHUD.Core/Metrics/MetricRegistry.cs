@@ -7,7 +7,7 @@ using System.Linq;
 namespace SensorHUD.Core.Metrics;
 
 /// <summary>
-/// Central source of truth for metric categories and metrics. Provider-owned
+/// Central source of truth for metric categories and metrics. Source-focused
 /// declaration files contribute definitions; settings and presentation
 /// consume one flattened, provider-neutral registry.
 /// </summary>
@@ -53,6 +53,14 @@ public static partial class MetricRegistry
                     "Adapter throughput and general Internet connection stability.",
                 SortOrder = 400,
             },
+            new()
+            {
+                Id = MetricCategory.DateTime,
+                Name = "Date & Time",
+                Description =
+                    "The current date and time from your local system clock.",
+                SortOrder = 500,
+            },
         ];
 
     private static readonly IReadOnlyList<MetricCategoryDefinition>
@@ -68,6 +76,7 @@ public static partial class MetricRegistry
             .. CreateMemoryDefinitions(),
             .. CreateNetworkAdapterDefinitions(),
             .. CreateInternetPathDefinitions(),
+            .. CreateDateTimeDefinitions(),
         ]);
 
     private static readonly ReadOnlyDictionary<MetricCategory,
@@ -186,11 +195,41 @@ public static partial class MetricRegistry
                     "Metric IDs cannot be empty.");
             }
 
+            if (string.IsNullOrWhiteSpace(definition.Format))
+            {
+                throw new InvalidOperationException(
+                    $"Metric '{definition.Id}' has an empty format.");
+            }
+
             _ = GetCategory(definition.Category);
             if (!Enum.IsDefined(definition.Scope))
             {
                 throw new InvalidOperationException(
                     $"Metric '{definition.Id}' has an invalid scope.");
+            }
+
+            if (!Enum.IsDefined(definition.ValueKind))
+            {
+                throw new InvalidOperationException(
+                    $"Metric '{definition.Id}' has an invalid value kind.");
+            }
+
+            if (definition.ValueKind ==
+                MetricValueKind.UnixTimeMilliseconds)
+            {
+                try
+                {
+                    _ = DateTimeOffset.UnixEpoch.ToString(
+                        definition.Format,
+                        CultureInfo.InvariantCulture);
+                }
+                catch (FormatException exception)
+                {
+                    throw new InvalidOperationException(
+                        $"Metric '{definition.Id}' has an invalid date/time " +
+                        "format.",
+                        exception);
+                }
             }
 
             if (definition.Decimals <

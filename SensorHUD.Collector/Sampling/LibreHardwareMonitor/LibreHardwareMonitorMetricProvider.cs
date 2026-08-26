@@ -26,6 +26,14 @@ internal sealed class LibreHardwareMonitorMetricProvider :
 
     public LibreHardwareMonitorMetricProvider()
     {
+        _metrics = [.. _mappers.SelectMany(mapper => mapper.Metrics)];
+        if (_metrics.Select(metric => metric.MetricId)
+            .Distinct(StringComparer.Ordinal).Count() != _metrics.Length)
+        {
+            throw new InvalidOperationException(
+                "LibreHardwareMonitor mappers declare duplicate metrics.");
+        }
+
         _computer = new Computer
         {
             IsCpuEnabled = true,
@@ -40,14 +48,6 @@ internal sealed class LibreHardwareMonitorMetricProvider :
         }
         catch
         {
-        }
-
-        _metrics = [.. _mappers.SelectMany(mapper => mapper.Metrics)];
-        if (_metrics.Select(metric => metric.MetricId)
-            .Distinct(StringComparer.Ordinal).Count() != _metrics.Length)
-        {
-            throw new InvalidOperationException(
-                "LibreHardwareMonitor mappers declare duplicate metrics.");
         }
     }
 
